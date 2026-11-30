@@ -3557,6 +3557,9 @@
     });
   }
 
+  // 조회자는 체크리스트가 "승인 완료"된 현장만 볼 수 있다(작성 중·승인 대기 중인 현장은 팀원/파트장에게만 보인다).
+  function siteVisibleToMe(s){ return canWrite() || (s.checklistStatus || "draft") === "approved"; }
+
   function viewSites(){
     var head = '<div class="content-head"><div><h1>현장별 실행 반영 현황</h1>'
       +'<div class="meta">현장에 실행 마감일을 설정하면, 마감일 이전 기준은 체크리스트로 반영 여부를 관리하고 마감일 이후 새로 생긴 기준은 따로 모아 보여줘요.</div></div></div>';
@@ -3570,7 +3573,7 @@
       +'</div>';
     }
 
-    var sortedSites = S.sites.slice().sort(function(a,b){
+    var sortedSites = S.sites.filter(siteVisibleToMe).sort(function(a,b){
       var da = a.deadline||"", db = b.deadline||"";
       if(!da && !db) return (a.name||"").localeCompare(b.name||"","ko");
       if(!da) return 1;
@@ -3593,7 +3596,7 @@
         +(canDeleteSite ? '<button class="row-del" type="button" data-delete-site="'+s.id+'" title="현장 삭제">✕</button>' : '')
       +'</div>';
     }).join("");
-    var listPart = rows ? '<div class="change-list list-roomy">'+rows+'</div>' : '<div class="empty">등록된 현장이 없습니다. 위에서 현장을 추가해보세요.</div>';
+    var listPart = rows ? '<div class="change-list list-roomy">'+rows+'</div>' : '<div class="empty">'+(canWrite() ? '등록된 현장이 없습니다. 위에서 현장을 추가해보세요.' : '아직 승인 완료된 현장이 없어요.')+'</div>';
 
     return head + addBlock + listPart;
   }
@@ -3682,7 +3685,7 @@
 
   function viewSiteDetail(id){
     var s = S.sites.find(function(x){ return x.id===id; });
-    if(!s) return '<div class="detail"><div class="empty">현장을 찾을 수 없습니다.</div></div>';
+    if(!s || !siteVisibleToMe(s)) return '<div class="detail"><a class="back-link" href="#/sites">&larr; 현장현황으로</a><div class="empty">현장을 찾을 수 없습니다.</div></div>';
     if(S.siteDetailId !== id){ S.siteDetailId = id; S.siteViewMode = "checklist"; S.siteDraft = null; }
     // 실행마감일/담당자/지침서시점/체크리스트는 전부 이 초안(draft)에만 반영되고,
     // 통합 저장 버튼을 눌러야 실제로 DB에 저장된다.
