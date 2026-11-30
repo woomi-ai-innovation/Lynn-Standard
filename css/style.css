@@ -896,3 +896,33 @@ img{ max-width:100%; }
 #profDetails .prof-form .prof-actions{ gap:6px; }
 #profDetails .prof-form .auth-error{ grid-column:1/-1; order:5; margin-bottom:0; }
 @media (max-width:520px){ #profDetails .prof-form{ grid-template-columns:minmax(0,1fr) minmax(0,1fr); } #profDetails .prof-form .btn, #profDetails .prof-form .prof-actions{ grid-column:1/-1; justify-self:start; } }
+
+/* '승인 대기' 색: 맑고 차분한 하늘색(뮤트톤) */
+:root{ --sky:#6fa5cf; --sky-ink:#386a92; --sky-soft:#e3eff8; --sky-line:#b5d2e8; }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --sky:#7fb3da; --sky-ink:#a4cbe9; --sky-soft:#1b2c3b; --sky-line:#35546e; } }
+:root[data-theme="dark"]{ --sky:#7fb3da; --sky-ink:#a4cbe9; --sky-soft:#1b2c3b; --sky-line:#35546e; }
+.chip.st-done{ background:var(--sky-soft); color:var(--sky-ink); border-color:var(--sky-line); font-weight:600; }
+/* '승인 대기' 색: 차분한 주황·노랑 계열 */
+:root{ --wait:#e3a043; --wait-ink:#9a5c0e; --wait-soft:#fcefd6; --wait-line:#ecc98f; }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --wait:#e8a950; --wait-ink:#f0c27a; --wait-soft:#3a2c12; --wait-line:#6b5120; } }
+:root[data-theme="dark"]{ --wait:#e8a950; --wait-ink:#f0c27a; --wait-soft:#3a2c12; --wait-line:#6b5120; }
+.chip.st-wait{ background:var(--wait-soft); color:var(--wait-ink); border-color:var(--wait-line); font-weight:600; }
+#btnDeleteSite{ align-self:flex-start; padding:5px 12px; font-size:11.5px; font-weight:500; }
+
+/* 현장 목록: 승인 상태별 묶음(승인 대기 / 작성 중 / 승인 완료) */
+:root{ --st-pending:var(--wait); --st-draft:#a3a7ae; --st-approved:var(--sky); }
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --st-pending:var(--wait); --st-draft:#7d8189; --st-approved:var(--sky); } }
+:root[data-theme="dark"]{ --st-pending:var(--wait); --st-draft:#7d8189; --st-approved:var(--sky); }
+.sdot{ width:7px; height:7px; border-radius:50%; flex-shrink:0; background:var(--st-draft); }
+.sdot.st-pending_approval{ background:var(--st-pending); }
+.sdot.st-approved{ background:var(--st-approved); }
+.site-group{ margin-top:20px; }
+.site-group:first-of-type{ margin-top:6px; }
+.site-group-h{ display:flex; align-items:center; gap:7px; padding:0 4px 6px; border-bottom:1px solid var(--line); }
+.site-group-h .gl{ font-size:12.5px; font-weight:600; color:var(--ink); }
+.site-group-h .gc{ font-size:11px; font-weight:600; color:var(--ink-soft); background:var(--surface-2); border-radius:999px; padding:1px 7px; line-height:1.4; }
+.site-group-h .gh{ font-size:11px; color:var(--ink-faint); margin-left:2px; }
+.site-group.st-pending_approval .site-group-h{ border-bottom-color:var(--st-pending); }
+.site-group.st-pending_approval .gl{ color:var(--wait-ink); }
+.site-group.st-pending_approval .gc{ background:var(--wait-soft); color:var(--wait-ink); }
+.site-group .change-list{ margin-top:0; }
