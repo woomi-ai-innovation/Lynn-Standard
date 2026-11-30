@@ -1497,12 +1497,15 @@
 
   /* ============ shell (topbar + sidebar) ============ */
   function pendingCount(){ return S.changes.filter(function(c){ return c.status==="pending"; }).length; }
+  // 현장 체크리스트 승인요청이 들어와 있는 현장 수(승인 권한이 있는 파트장·관리자에게만 알림으로 보여준다).
+  function sitePendingCount(){ return (S.sites||[]).filter(function(x){ return x.checklistStatus==="pending_approval"; }).length; }
   function viewerDisplayName(){
     return S.viewerName || "";
   }
 
   function shell(bodyHtml){
     var pc = pendingCount();
+    var spc = canDelete() ? sitePendingCount() : 0;
     var vpc = canWrite() ? viewerPendingCount() : 0;
     var parts = route();
     var curMajor = S.filters.major, curMinor = S.filters.minor;
@@ -1533,7 +1536,7 @@
       +'<div class="topbar-actions">'
         +'<button class="pill tb" data-nav-month="'+ymOf(new Date())+'">이번달</button>'
         +(canWrite() ? '<button class="pill tb" data-nav="approvals">승인대기'+(pc>0?'<span class="badge">'+pc+'</span>':'')+'</button>' : '')
-        +'<button class="pill tb" data-nav="sites">현장현황</button>'
+        +'<button class="pill tb" data-nav="sites">현장현황'+(spc>0?'<span class="badge" title="승인 요청 중인 현장">'+spc+'</span>':'')+'</button>'
         +'<button class="pill tb" data-nav="dept">부서별</button>'
         +(canWrite() ? '<button class="pill tb" data-nav="archive">보관함</button>' : '')
         +'<button class="pill tb'+(S.docsearchOpen?' on':'')+'" id="docsearchToggleBtn" type="button">✦ 지침서 검색</button>'
@@ -3573,30 +3576,52 @@
       +'</div>';
     }
 
-    var sortedSites = S.sites.filter(siteVisibleToMe).sort(function(a,b){
+    var byDeadline = function(a,b){
       var da = a.deadline||"", db = b.deadline||"";
       if(!da && !db) return (a.name||"").localeCompare(b.name||"","ko");
       if(!da) return 1;
       if(!db) return -1;
       if(da === db) return (a.name||"").localeCompare(b.name||"","ko");
       return da > db ? -1 : 1;
-    });
-    var canDeleteSite = S.isPartLeader || S.isOwner;
-    var rows = sortedSites.map(function(s){
+    };
+    var visibleSites = S.sites.filter(siteVisibleToMe).sort(byDeadline);
+    var siteRowHtml = function(s, showDot){
       var stat = siteApplyStats(s);
       var remain = stat.total - stat.applied;
       var precision = (s.deadline||"").length===7 ? "month" : "day";
+      var st = s.checklistStatus || "draft";
       return '<div class="row-wrap">'
         +'<button class="row" data-open-site="'+s.id+'">'
+          +(showDot ? '<span class="sdot st-'+st+'" aria-hidden="true"></span>' : '')
           +'<span class="rowdate mono">'+(s.deadline ? fmtDate(s.deadline, precision) : "마감일 미설정")+'</span>'
           +'<div class="rowmain"><div class="rowtitle">'+esc(s.name)+'</div></div>'
           +(stat.afterCount>0 ? '<span class="chip neutral">마감 후 '+stat.afterCount+'건</span>' : '')
           +(remain>0 ? '<span class="chip pending">미반영 '+remain+'건</span>' : '<span class="chip approved">모두 반영</span>')
         +'</button>'
-        +(canDeleteSite ? '<button class="row-del" type="button" data-delete-site="'+s.id+'" title="현장 삭제">✕</button>' : '')
       +'</div>';
-    }).join("");
-    var listPart = rows ? '<div class="change-list list-roomy">'+rows+'</div>' : '<div class="empty">'+(canWrite() ? '등록된 현장이 없습니다. 위에서 현장을 추가해보세요.' : '아직 승인 완료된 현장이 없어요.')+'</div>';
+    };
+    var listPart;
+    if(!visibleSites.length){
+      listPart = '<div class="empty">'+(canWrite() ? '등록된 현장이 없습니다. 위에서 현장을 추가해보세요.' : '아직 승인 완료된 현장이 없어요.')+'</div>';
+    } else if(!canWrite()){
+      // 조회자: 승인 완료된 현장만 있으므로 구분 없이 한 목록으로.
+      listPart = '<div class="change-list list-roomy">'+visibleSites.map(function(s){ return siteRowHtml(s, false); }).join("")+'</div>';
+    } else {
+      // 팀원·파트장: 승인 상태별로 묶어서 보여준다(승인 대기 → 작성 중 → 승인 완료).
+      var groups = [
+        { st:"pending_approval", label:"승인 대기", hint:(S.isPartLeader||S.isOwner) ? "파트장 확인이 필요해요" : "파트장 승인을 기다리는 중이에요" },
+        { st:"draft", label:"작성 중", hint:"아직 승인 요청 전이에요" },
+        { st:"approved", label:"승인 완료", hint:"조회자에게도 보여요" }
+      ];
+      listPart = groups.map(function(g){
+        var list = visibleSites.filter(function(x){ return (x.checklistStatus||"draft") === g.st; });
+        if(!list.length) return "";
+        return '<div class="site-group st-'+g.st+'">'
+          +'<div class="site-group-h"><span class="sdot st-'+g.st+'" aria-hidden="true"></span><span class="gl">'+g.label+'</span><span class="gc">'+list.length+'</span><span class="gh">'+g.hint+'</span></div>'
+          +'<div class="change-list list-roomy">'+list.map(function(x){ return siteRowHtml(x, true); }).join("")+'</div>'
+        +'</div>';
+      }).join("");
+    }
 
     return head + addBlock + listPart;
   }
@@ -3619,20 +3644,19 @@
         location.hash = "#/sites/"+ref.id;
       }).catch(function(err){ console.warn(err); toast("추가 중 오류가 발생했습니다."); });
     });
-    document.querySelectorAll("[data-delete-site]").forEach(function(btn){
-      btn.addEventListener("click", function(e){
-        e.stopPropagation();
-        var id = btn.getAttribute("data-delete-site");
-        var s = S.sites.find(function(x){ return x.id===id; });
-        if(!confirm('"'+((s&&s.name)||"이 현장")+'"을(를) 삭제할까요? 체크리스트 반영 내역도 함께 사라지고, 되돌릴 수 없어요.')) return;
-        if(!S.db){ toast("삭제 기능을 사용할 수 없습니다."); return; }
-        S.db.doc("sites/"+id).delete().then(function(){
-          S.sites = S.sites.filter(function(x){ return x.id!==id; });
-          toast("현장을 삭제했습니다.");
-          render();
-        }).catch(function(err){ console.warn(err); toast("삭제 중 오류가 발생했습니다."); });
-      });
-    });
+  }
+
+  // 현장 삭제: 목록의 ✕ 대신 현장 상세 화면의 "현장 삭제" 버튼(파트장·관리자만)으로 지운다.
+  function deleteSiteWithConfirm(id){
+    var s = S.sites.find(function(x){ return x.id===id; });
+    if(!confirm('"'+((s&&s.name)||"이 현장")+'"을(를) 삭제할까요? 체크리스트 반영 내역도 함께 사라지고, 되돌릴 수 없어요.')) return;
+    if(!S.db){ toast("삭제 기능을 사용할 수 없습니다."); return; }
+    S.db.doc("sites/"+id).delete().then(function(){
+      S.sites = S.sites.filter(function(x){ return x.id!==id; });
+      S.siteDraft = null; S.siteDetailId = null;
+      toast("현장을 삭제했습니다.");
+      location.hash = "#/sites";
+    }).catch(function(err){ console.warn(err); toast("삭제 중 오류가 발생했습니다."); });
   }
 
   function siteChecklistLocked(s){
@@ -3714,14 +3738,14 @@
     if(status === "draft"){
       actionHtml = saveHtml + (canWrite() ? '<button class="btn" id="btnRequestSiteApproval" type="button">승인요청</button>' : "");
     } else if(status === "pending_approval"){
-      statusRowHtml = '<span class="chip pending">승인 대기중</span>';
+      statusRowHtml = '<span class="chip st-wait">승인 대기중</span>';
       if(S.isPartLeader){
         actionHtml = '<button class="btn" id="btnApproveSite" type="button">승인</button>';
       } else if(canWrite()){
         actionHtml = '<button class="btn ghost" id="btnCancelSiteRequest" type="button">승인요청 취소</button>';
       }
     } else if(status === "approved"){
-      statusRowHtml = '<span class="chip approved">승인됨</span>';
+      statusRowHtml = '<span class="chip st-done">승인됨</span>';
       if(S.isPartLeader || S.isOwner){
         actionHtml = '<button class="btn ghost" id="btnUndoSiteApproval" type="button">승인완료 취소</button>';
       }
@@ -3804,7 +3828,9 @@
 
     return '<div class="detail">'
       +'<a class="back-link" href="#/sites">&larr; 현장 목록으로</a>'
-      +'<div class="content-head"><div><h1>'+esc(s.name)+'</h1><div class="meta">실행편성 때 반영한 기준을 체크하고, 저장 버튼을 눌러 반영하세요.</div></div></div>'
+      +'<div class="content-head"><div><h1>'+esc(s.name)+'</h1><div class="meta">실행편성 때 반영한 기준을 체크하고, 저장 버튼을 눌러 반영하세요.</div></div>'
+        +(canDelete() ? '<button class="btn danger" id="btnDeleteSite" type="button">현장 삭제</button>' : '')
+      +'</div>'
       +controlCard
       +guidelineCard
       +stickyHtml
@@ -3899,6 +3925,8 @@
         toggleSiteApplied(id, cb.getAttribute("data-apply-toggle"), cb.checked);
       });
     });
+    var delBtn = document.getElementById("btnDeleteSite");
+    if(delBtn) delBtn.addEventListener("click", function(){ deleteSiteWithConfirm(id); });
     var deadlineInput = document.getElementById("s-deadline-edit");
     if(deadlineInput) deadlineInput.addEventListener("change", function(){
       if(!S.siteDraft) return;
